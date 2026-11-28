@@ -27,22 +27,21 @@ def fetch_hourly_wind(
         "start_date": start_date,
         "end_date": end_date,
         "hourly": "wind_speed_10m,wind_direction_10m",
+        "wind_speed_unit": "ms",
         "timezone": "UTC",
     }
     resp = requests.get(url, params=params, timeout=20, verify=certifi.where())
     resp.raise_for_status()
     hourly = resp.json()["hourly"]
 
+    # Open-Meteo direction is where wind blows FROM; fire spreads in the opposite direction.
     df = pd.DataFrame(
         {
-            "valid_utc": hourly["time"],
-            "speed_kmh": hourly["wind_speed_10m"],
-            "direction_from_deg": hourly["wind_direction_10m"],
+            "ts": hourly["time"],
+            "speed_ms": hourly["wind_speed_10m"],
+            "direction_deg": hourly["wind_direction_10m"],
         }
     )
-    # Meteorological wind direction is where wind blows FROM; fire spreads TOWARD +180 deg.
-    df["spread_toward_deg"] = (df["direction_from_deg"] + 180.0) % 360.0
-    df["source_note"] = "Open-Meteo hourly reanalysis (coarse grid)"
     return df
 
 

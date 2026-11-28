@@ -14,7 +14,7 @@ interface ReplayMapProps {
   data: ReplayData;
   hoursSinceDetection: number;
   scenario: "slow" | "fast";
-  villageInForecast: boolean;
+  villagesInForecast: number[];
 }
 
 function toFeature(forecast: SpreadForecast): Feature<GeoPolygon> {
@@ -32,17 +32,19 @@ export default function ReplayMap({
   data,
   hoursSinceDetection,
   scenario,
-  villageInForecast,
+  villagesInForecast,
 }: ReplayMapProps) {
   const firstDetection = data.detections[0];
   const center: [number, number] = firstDetection
     ? [firstDetection.lat, firstDetection.lng]
     : [-15.35, 35.3];
-  const forecast = data.spread_forecasts.find(
-    (item) =>
-      item.scenario === scenario &&
-      item.hours_since_detection <= hoursSinceDetection,
-  );
+  const forecast = data.spread_forecasts
+    .filter(
+      (item) =>
+        item.scenario === scenario &&
+        item.hours_since_detection <= hoursSinceDetection,
+    )
+    .at(-1);
 
   return (
     <MapContainer
@@ -102,9 +104,9 @@ export default function ReplayMap({
           center={[village.lat, village.lng]}
           radius={7}
           pathOptions={{
-            color: villageInForecast ? "#ffb5a0" : "#4cd7f6",
+            color: villagesInForecast.includes(village.id) ? "#ffb5a0" : "#4cd7f6",
             weight: 2,
-            fillColor: villageInForecast ? "#ff5722" : "#003640",
+            fillColor: villagesInForecast.includes(village.id) ? "#ff5722" : "#003640",
             fillOpacity: 0.95,
           }}
         >

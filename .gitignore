@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.venv/
+**/__pycache__/
+*.py[cod]
+scripts/.venv/
+data/raw/
+web/.env.local
+web/.env.*.local
