@@ -8,6 +8,7 @@ Secrets come from scripts/.env (never commit that file):
     FIRMS_MAP_KEY=...
     DATABASE_URL=postgresql://...
 """
+
 import argparse
 import io
 import os
@@ -18,7 +19,7 @@ import requests
 from dotenv import load_dotenv
 
 FIRMS_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{key}/{source}/{bbox}/{days}/{date}"
-CONFIDENCE_WORDS = {"l": "low", "n": "nominal", "h": "high"}  # VIIRS confidence letters
+CONFIDENCE_WORDS = {"l": "low", "n": "nominal", "h": "high"}
 
 
 def fetch_csv_text(key, source, bbox, days, start):
@@ -36,7 +37,6 @@ def parse_detections(csv_text):
     """Turn FIRMS CSV text into a table with a real UTC timestamp column."""
     if not csv_text.startswith("latitude"):
         sys.exit(f"FIRMS did not return a CSV. It said: {csv_text[:200]!r}")
-    # acq_time is HHMM in UTC. Read it as text so 31 can become "0031".
     df = pd.read_csv(io.StringIO(csv_text), dtype={"acq_time": str})
     df["detected_at"] = pd.to_datetime(
         df["acq_date"] + " " + df["acq_time"].str.zfill(4), format="%Y-%m-%d %H%M", utc=True
@@ -49,7 +49,7 @@ def none_if_missing(value):
 
 
 def load_into_database(df, event_name, source):
-    import psycopg  # imported here so a dry run works without a database
+    import psycopg
 
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         with conn.cursor() as cur:
@@ -62,7 +62,6 @@ def load_into_database(df, event_name, source):
                 (event_name, df["detected_at"].min().to_pydatetime()),
             )
             event_id = cur.fetchone()[0]
-
             rows = [
                 (
                     event_id,
