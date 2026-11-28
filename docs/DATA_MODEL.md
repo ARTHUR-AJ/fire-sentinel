@@ -21,24 +21,31 @@ FIRMS CSV fields are `latitude`, `longitude`, `acq_date`, `acq_time`, `confidenc
 
 The API presents point geometries as `lat`/`lng` and polygons as GeoJSON `geometry`; these are response shapes, not database column names.
 
+## Mock examples (GeoJSON-style)
+
+Fire detection:
 ```json
 { "id": 1, "detected_at": "2025-09-14T10:42:00Z", "lat": -15.35, "lng": 35.30,
   "confidence": "nominal", "frp": 4.2, "satellite": "VIIRS" }
 ```
 
+Village:
 ```json
 { "id": 7, "name": "Example Village", "lat": -15.40, "lng": 35.36 }
 ```
 
+Wind (one hour):
 ```json
 { "ts": "2025-09-14T11:00:00Z", "speed_ms": 4.5, "direction_deg": 120 }
 ```
 
+Forecast ellipse (one hour, one scenario):
 ```json
 { "hours_since_detection": 3, "scenario": "fast",
   "geometry": { "type": "Polygon", "coordinates": [[[35.30,-15.35],[35.34,-15.37],[35.38,-15.36],[35.30,-15.35]]] } }
 ```
 
+Village alert:
 ```json
 { "village_id": 7, "window_min_h": 2, "window_max_h": 5,
   "message": "Fire detected 8 km upwind. Likely to reach you in 2 to 5 hours. Move livestock and clear around homes." }
@@ -49,3 +56,4 @@ The replay response groups these records under `reserve`, `event`, `detections`,
 ## Wind convention
 
 `direction_deg` is the direction the wind blows **from**, clockwise from north. Fire spreads downwind in the opposite direction. Keep this convention visible in code comments and the UI.
+All numbers above are placeholders to show the shape. They are not real data.

@@ -11,22 +11,24 @@ export interface FireEvent {
   reserve_id: number;
   started_at: string;
 }
+export type Scenario = "slow" | "fast";
 
 export interface FireDetection {
   id: number;
   detected_at: string;
   lat: number;
   lng: number;
-  confidence: string;
-  frp: number;
-  satellite: string;
+  confidence: string | null;
+  frp: number | null;
+  satellite: string | null;
 }
 
 export interface Village {
   id: number;
-  name: string;
+  name: string | null;
   lat: number;
   lng: number;
+  osm_id?: number | null;
 }
 
 export interface HourlyWind {
@@ -36,10 +38,23 @@ export interface HourlyWind {
   direction_deg: number;
 }
 
+export type WindHour = HourlyWind;
+
 export interface SpreadForecast {
   hours_since_detection: number;
-  scenario: "slow" | "fast";
+  scenario: Scenario;
   geometry: { type: "Polygon"; coordinates: number[][][] };
+}
+
+export type ForecastEllipse = SpreadForecast;
+
+export interface ReserveBoundary {
+  id: number;
+  name: string;
+  geometry: {
+    type: "Polygon" | "MultiPolygon";
+    coordinates: unknown;
+  };
 }
 
 export interface VillageAlert {
@@ -47,6 +62,9 @@ export interface VillageAlert {
   window_min_h: number;
   window_max_h: number;
   message: string;
+  id?: number;
+  event_id?: number;
+  village_name?: string | null;
 }
 
 export interface ValidationResult {
@@ -66,4 +84,11 @@ export interface ReplayData {
   spread_forecasts: SpreadForecast[];
   village_alerts: VillageAlert[];
   validation_results: ValidationResult[];
+}
+
+export interface FireEventDetail {
+  id: number;
+  name: string;
+  started_at: string;
+  reserve: ReserveBoundary | null;
 }

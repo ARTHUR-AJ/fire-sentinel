@@ -28,7 +28,7 @@ Open `http://localhost:3000`. Example data is clearly marked in the page. It is 
 
 1. Create a Supabase project with PostGIS enabled.
 2. Apply `db/schema.sql` using the Supabase SQL editor or `psql`.
-3. Copy `web/.env.example` to `web/.env.local` and set `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY`. Never expose that key with a `NEXT_PUBLIC_` prefix or commit `.env.local`.
+3. Copy `web/.env.example` to `web/.env.local` and set `DATABASE_URL`, `SUPABASE_URL`, and the server-only `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service role key with a `NEXT_PUBLIC_` prefix or commit `.env.local`.
 4. Insert a reserve boundary, event, and source records using the Python pipeline below.
 5. Restart the Next.js dev server. The page will read from the database and identify the source as database data.
 
@@ -36,7 +36,7 @@ The SQL function returns the record groups defined in `docs/DATA_MODEL.md`. The 
 
 ## Fetch and load source data
 
-Use a historical date and a verified reserve boundary. The default Zomba bounding box in the fetch scripts is a project placeholder and must be confirmed before presenting results as observations.
+Use a historical date and a verified reserve boundary. The default Zomba bounding box in the fetch scripts is a project placeholder and must be confirmed before presenting results as observations. The database loaders read `DATABASE_URL` and `FIRMS_MAP_KEY` from the root `.env` or `scripts/.env`.
 
 ```bash
 cp .env.example .env
@@ -46,26 +46,17 @@ python -m venv .venv
 pip install -r scripts/requirements.txt
 ```
 
-Fetch records (FIRMS allows at most 10 days per request):
+The direct database loaders can preview before writing. Load the fire event first, then use its returned ID for wind:
 
 ```bash
-python scripts/fetch_firms.py --date YYYY-MM-DD --days 3 --out data/raw/firms.csv
-python scripts/fetch_villages_osm.py --out data/raw/villages.csv
-python scripts/fetch_wind_openmeteo.py --start YYYY-MM-DD --end YYYY-MM-DD --out data/raw/wind.csv
+python scripts/fetch_firms.py --bbox "west,south,east,north" --start YYYY-MM-DD --days 5 --name "Historical event" --dry-run
+python scripts/fetch_firms.py --bbox "west,south,east,north" --start YYYY-MM-DD --days 5 --name "Historical event"
+python scripts/fetch_villages.py --bbox "west,south,east,north" --dry-run
+python scripts/fetch_wind.py --start YYYY-MM-DD --end YYYY-MM-DD --event-id EVENT_ID --dry-run
 ```
 
-Provide a GeoJSON `Polygon` file for the reserve boundary, then load the event and CSV files:
+For a prepared CSV workflow, `fetch_villages_osm.py` and `fetch_wind_openmeteo.py` can export CSV files, which `load_postgis.py` can load along with a FIRMS CSV and GeoJSON `Polygon` reserve boundary. See [scripts/README.md](./scripts/README.md) for details.
 
-```bash
-python scripts/load_postgis.py \
-  --init-schema \
-  --reserve-name "Reserve name" \
-  --reserve-geojson data/reserve-boundary.geojson \
-  --event-name "Historical event name" \
-  --started-at "YYYY-MM-DDT00:00:00Z" \
-  --firms data/raw/firms.csv \
-  --villages data/raw/villages.csv \
-  --wind data/raw/wind.csv
-```
+Run the app with `DATABASE_URL` set in `web/.env.local`; the Supabase REST API routes also require the two Supabase variables above.
 
 All geometry is longitude/latitude in EPSG:4326. Wind direction is reported as the direction it blows **from**; spread is downwind in the opposite direction.

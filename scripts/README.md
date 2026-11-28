@@ -15,12 +15,18 @@ cp .env.example .env
 
 Set `FIRMS_MAP_KEY` to your NASA FIRMS key and `DATABASE_URL` to the Supabase Postgres connection string in your local, ignored `.env` file. Never commit that file.
 
-## Tools
+## Direct database loaders
 
-- `fetch_firms.py` retrieves the requested FIRMS archive CSV and keeps the source header intact.
-- `fetch_villages_osm.py` retrieves named OSM village and hamlet nodes in the configured box.
-- `fetch_wind_openmeteo.py` saves hourly timestamps, wind speed in m/s, and direction from north.
-- `load_postgis.py` checks source headers, requires a real Polygon GeoJSON boundary, creates or reuses the event, and loads detections, villages, and wind.
+- `fetch_firms.py` fetches FIRMS data and inserts detections into a named event; it can also preview a saved CSV with `--dry-run`.
+- `fetch_villages.py` fetches OSM village and hamlet nodes and inserts them into PostGIS.
+- `fetch_wind.py` fetches hourly Open-Meteo wind and inserts it for an existing event.
+
+Use the scripts' `--dry-run` options before loading data. The FIRMS API loader accepts 1 to 5 days per request.
+
+## CSV workflow
+
+- `fetch_villages_osm.py` and `fetch_wind_openmeteo.py` export CSV source files.
+- `load_postgis.py` checks source headers, requires a real Polygon GeoJSON boundary, creates or reuses the event, and loads detections, villages, and wind from prepared files.
 
 The default Zomba bounding box is a placeholder copied from the project example. Confirm it against the chosen reserve before fetching data for a presentation. FIRMS CSVs must contain `latitude`, `longitude`, `acq_date`, `acq_time`, `confidence`, `frp`, and `satellite`.
 
