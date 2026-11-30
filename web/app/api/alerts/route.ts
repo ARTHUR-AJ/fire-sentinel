@@ -11,7 +11,6 @@ interface AlertRow {
   message: string;
 }
 
-export const dynamic = "force-dynamic";
 
 const isPositiveId = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0;

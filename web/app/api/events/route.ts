@@ -1,35 +1,35 @@
+import { db } from "../../../src/lib/db";
 import { replayExample } from "../../../src/data/replay-example";
 import type { FireEvent } from "../../../src/types";
 
-export const dynamic = "force-dynamic";
-
 export async function GET() {
-  const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url && !key) {
-    return Response.json([replayExample.event], { headers: { "X-Data-Source": "example" } });
-  }
-  if (!url || !key) {
-    return Response.json(
-      { error: "Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY on the server." },
-      { status: 503 },
-    );
+  if (!process.env.DATABASE_URL) {
+    return Response.json([replayExample.event], {
+      headers: { "X-Data-Source": "example" },
+    });
   }
 
   try {
-    const response = await fetch(
-      `${url}/rest/v1/fire_events?select=id,name,reserve_id,started_at&order=started_at.desc`,
-      {
-        headers: { apikey: key, Authorization: `Bearer ${key}` },
-        cache: "no-store",
-      },
+    const result = await db.query<FireEvent>(
+      `
+        select
+          id,
+          name,
+          reserve_id,
+          started_at
+        from fire_events
+        order by started_at desc, id desc
+      `
     );
-    if (!response.ok) {
-      return Response.json({ error: "Could not load events from Supabase." }, { status: 502 });
-    }
-    const events = (await response.json()) as FireEvent[];
-    return Response.json(events, { headers: { "X-Data-Source": "database" } });
-  } catch {
-    return Response.json({ error: "Could not reach Supabase." }, { status: 502 });
+
+    return Response.json(result.rows, {
+      headers: { "X-Data-Source": "database" },
+    });
+  } catch (err) {
+    console.error("GET /api/events failed:", err);
+    return Response.json(
+      { error: "Could not load events from database." },
+      { status: 502 }
+    );
   }
 }
