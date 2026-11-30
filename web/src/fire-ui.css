@@ -1,0 +1,797 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap");
+
+/* Fire Sentinel Lite: map-first layout. Plain CSS on purpose, so it never depends on Tailwind scanning. */
+
+.fs {
+  --ash: #16121d;
+  --panel: rgba(28, 22, 40, 0.86);
+  --panel-solid: #1c1628;
+  --line: rgba(255, 255, 255, 0.09);
+  --ink: #efe9f5;
+  --muted: #a79eb8;
+  --ember: #ff7a2f;
+  --heat: #fcc34a;
+  --crimson: #ff5a4d;
+  --cool: #7fd8ee;
+  --ok: #5fd38d;
+  --dock-h: 150px;
+  --display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+  --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  position: relative;
+  height: 100dvh;
+  min-height: 560px;
+  overflow: hidden;
+  background: var(--ash);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.fs *,
+.fs *::before,
+.fs *::after {
+  box-sizing: border-box;
+}
+.fs button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.fs button:focus-visible,
+.fs select:focus-visible,
+.fs input:focus-visible {
+  outline: 2px solid var(--cool);
+  outline-offset: 2px;
+}
+
+.fs-map {
+  position: absolute;
+  inset: 0;
+}
+.fs-map .leaflet-container {
+  background: #0f0c15;
+  font-family: var(--body);
+}
+
+/* ---------- shared panel look ---------- */
+.fs-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* ---------- top pill ---------- */
+.fs-pill {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* ---------- left column ---------- */
+.fs-left {
+  position: absolute;
+  z-index: 1000;
+  top: 16px;
+  left: 16px;
+  bottom: calc(var(--dock-h) + 32px);
+  width: 372px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+.fs-brand h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 25px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.fs-brand p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.fs-brand select {
+  margin-top: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-solid);
+  color: var(--ink);
+  font: inherit;
+}
+.fs-story {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ember);
+  color: #1a0d05;
+  font-weight: 700;
+}
+.fs-story:hover {
+  filter: brightness(1.08);
+}
+.fs-story:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.fs-ghost {
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-weight: 600;
+}
+.fs-ghost:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.fs-source {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--cool);
+}
+.fs-error {
+  color: #ff9d94;
+  word-break: break-word;
+}
+
+.fs-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.fs-stat {
+  padding: 10px 10px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.fs-stat strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1.05;
+  font-weight: 700;
+}
+.fs-stat span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.25;
+}
+
+.fs-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fs-list-head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 650;
+}
+.fs-list-head span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fs-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 0;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.fs-empty {
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+}
+
+.fs-row {
+  display: block;
+  width: 100%;
+  padding: 11px 12px 12px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.fs-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.fs-row[aria-pressed="true"] {
+  border-color: rgba(255, 122, 47, 0.7);
+  background: rgba(255, 122, 47, 0.1);
+}
+.fs-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fs-row-name {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fs-row-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fs-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+.fs-chip::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.fs-chip.warning {
+  background: rgba(255, 90, 77, 0.17);
+  color: #ff9d94;
+}
+.fs-chip.watch {
+  background: rgba(252, 195, 74, 0.16);
+  color: var(--heat);
+}
+
+/* the mini 36-hour bar: when the fire could arrive, and where "now" is */
+.fs-bar {
+  position: relative;
+  height: 6px;
+  margin: 12px 0 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.fs-bar-win {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--a);
+  width: var(--w);
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--heat), var(--ember));
+}
+.fs-bar-win.open {
+  background: linear-gradient(90deg, var(--ember), rgba(255, 122, 47, 0));
+}
+.fs-bar-now {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 14px;
+  left: var(--n);
+  background: #fff;
+  border-radius: 1px;
+}
+.fs-row-time {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.fs-foot {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- right column ---------- */
+.fs-right {
+  position: absolute;
+  z-index: 1000;
+  top: 16px;
+  right: 16px;
+  bottom: calc(var(--dock-h) + 32px);
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  pointer-events: none;
+  scrollbar-width: none;
+}
+.fs-right > * {
+  pointer-events: auto;
+  flex: none;
+}
+.fs-card {
+  padding: 16px 18px;
+}
+.fs-card h2 {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 650;
+}
+.fs-card p {
+  margin: 0;
+}
+.fs-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fs-pass {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.fs-pass-when {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fs-big {
+  margin-top: 4px;
+  font-family: var(--display);
+  font-size: 54px;
+  line-height: 1;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.fs-big small {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.fs-pass.in {
+  animation: fs-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  background: linear-gradient(160deg, rgba(255, 122, 47, 0.14), rgba(255, 255, 255, 0.04));
+}
+.fs-link {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 122, 47, 0.6);
+  background: transparent;
+  color: #ffb27d;
+  font-size: 13px;
+}
+.fs-link:hover {
+  background: rgba(255, 122, 47, 0.12);
+}
+.fs-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fs-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.fs-phone {
+  max-width: 270px;
+  margin: 4px auto 0;
+  padding: 12px;
+  border: 3px solid rgba(255, 255, 255, 0.16);
+  border-radius: 28px;
+  background: #120e19;
+}
+.fs-phone-to {
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fs-bubble {
+  padding: 10px 12px;
+  border-radius: 16px 16px 16px 4px;
+  background: #2d2540;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.fs-sim {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--heat);
+}
+
+/* ---------- story caption ---------- */
+.fs-caption {
+  position: absolute;
+  z-index: 1000;
+  left: 50%;
+  top: 68px;
+  transform: translateX(-50%);
+  width: min(600px, calc(100% - 800px));
+  min-width: 320px;
+  padding: 14px 20px;
+  text-align: center;
+  font-family: var(--display);
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 560;
+  border-radius: 16px;
+  background: rgba(14, 10, 20, 0.88);
+  border: 1px solid var(--line);
+  pointer-events: none;
+}
+.fs-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.fs-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+}
+.fs-dots i.on {
+  background: var(--ember);
+}
+
+/* ---------- bottom dock ---------- */
+.fs-dock {
+  position: absolute;
+  z-index: 1000;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  min-height: var(--dock-h);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 28px;
+  padding: 16px 24px;
+}
+.fs-dock-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.fs-play {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ember);
+  color: #1a0d05;
+  font-size: 18px;
+  font-weight: 700;
+}
+.fs-play:hover {
+  filter: brightness(1.08);
+}
+.fs-time strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 27px;
+  line-height: 1.05;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fs-time span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.fs-track {
+  min-width: 0;
+}
+.fs-scrub {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.fs-scrub::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, transparent var(--p), rgba(22, 18, 29, 0.84) var(--p)),
+    linear-gradient(90deg, #420a68, #932667, #dd513a, #fca50a, #fcffa4);
+}
+.fs-scrub::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, transparent var(--p), rgba(22, 18, 29, 0.84) var(--p)),
+    linear-gradient(90deg, #420a68, #932667, #dd513a, #fca50a, #fcffa4);
+}
+.fs-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--ember);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.fs-scrub::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--ember);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.fs-ticks {
+  position: relative;
+  height: 40px;
+  margin-top: 2px;
+}
+.fs-tick {
+  position: absolute;
+  top: 0;
+  left: calc(10px + (100% - 20px) * var(--f));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.fs-tick::before {
+  content: "";
+  width: 1px;
+  height: 8px;
+  margin-bottom: 3px;
+  background: currentColor;
+}
+.fs-tick:hover {
+  color: var(--ink);
+}
+.fs-tick b {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.fs-wind {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 190px;
+}
+.fs-wind svg {
+  flex: none;
+}
+.fs-wind strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+.fs-wind span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- loading and empty states ---------- */
+.fs-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  z-index: 1001;
+  color: var(--muted);
+}
+.fs-center div {
+  max-width: 460px;
+}
+.fs-center h1 {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  color: var(--ink);
+  font-size: 26px;
+}
+
+/* ---------- leaflet restyle ---------- */
+/* The side panels would cover the usual map controls, so they sit in a row at the bottom centre,
+   just above the timeline. Zoom, the satellite/street switch and the attribution all stay visible. */
+.fs .leaflet-bottom {
+  bottom: calc(var(--dock-h) + 32px);
+}
+.fs .leaflet-bottom.leaflet-right {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.fs .leaflet-bottom.leaflet-right .leaflet-control {
+  float: none;
+  clear: none;
+  margin: 0;
+}
+.fs .leaflet-control-attribution {
+  max-width: 340px;
+  border-radius: 8px;
+}
+.fs .leaflet-control-layers,
+.fs .leaflet-bar a {
+  background: var(--panel-solid);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.fs .leaflet-bar {
+  border: 0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.fs .leaflet-bar a:hover {
+  background: #2a2140;
+}
+.fs .leaflet-control-attribution {
+  background: rgba(22, 18, 29, 0.7);
+  color: var(--muted);
+}
+.fs .leaflet-control-attribution a {
+  color: var(--cool);
+}
+.fs .leaflet-tooltip {
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: #1d1729;
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.fs .leaflet-tooltip-top::before {
+  border-top-color: #1d1729;
+}
+
+@keyframes fs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-pass.in {
+    animation: none;
+  }
+}
+
+/* ---------- narrower screens ---------- */
+@media (max-width: 1280px) {
+  .fs-caption {
+    width: min(520px, calc(100% - 32px));
+    top: 16px;
+  }
+  .fs-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .fs {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 16px;
+  }
+  .fs-map {
+    position: relative;
+    inset: auto;
+    height: 58dvh;
+    min-height: 360px;
+  }
+  .fs-left,
+  .fs-right,
+  .fs-dock,
+  .fs-caption {
+    position: static;
+    width: auto;
+    transform: none;
+    margin: 0 12px;
+  }
+  .fs-left {
+    max-height: none;
+  }
+  .fs-list {
+    max-height: 340px;
+  }
+  .fs-right {
+    overflow: visible;
+    pointer-events: auto;
+  }
+  .fs-dock {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .fs-caption {
+    min-width: 0;
+  }
+  .fs .leaflet-bottom {
+    bottom: 0;
+  }
+  .fs .leaflet-bottom.leaflet-right {
+    left: auto;
+    right: 0;
+    transform: none;
+    display: block;
+  }
+  .fs .leaflet-bottom.leaflet-right .leaflet-control {
+    float: right;
+    clear: right;
+    margin: 0 10px 10px 0;
+  }
+}
