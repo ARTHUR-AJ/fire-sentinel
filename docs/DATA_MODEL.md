@@ -1,29 +1,25 @@
-# Data Model (draft)
+# Fire Sentinel Lite data model
 
-Owner: backend/data person. This is a draft: change it only after telling the team.
-All geometry uses SRID 4326 (longitude, latitude).
-
-The shapes below are the "contract". Atusaye and Gilbert can build with the mock examples
-before the database is ready, and the backend person must return exactly these shapes from the API.
+**Status:** shared draft contract. Geometry uses SRID 4326 (longitude, latitude). Coordinate values and examples below are placeholders, not observations.
 
 ## Tables
 
-| Table | Purpose | Main columns |
-|---|---|---|
-| reserves | forest reserve outlines | id, name, geom (Polygon) |
-| fire_events | the one past fire we replay | id, name, reserve_id, started_at |
-| fire_detections | satellite detections for the event | id, event_id, detected_at, geom (Point), confidence, frp, satellite |
-| villages | village points near the reserve | id, name, geom (Point), osm_id |
-| wind_hourly | wind for the event period | id, event_id, ts, speed_ms, direction_deg |
-| spread_forecasts | predicted ellipses | id, event_id, hours_since_detection, scenario ('slow' or 'fast'), geom (Polygon) |
-| village_alerts | arrival windows and simulated SMS | id, event_id, village_id, window_min_h, window_max_h, message, created_at |
-| validation_results | reality check score | id, event_id, hits, total, notes |
+| Table | Purpose | Contract columns |
+| --- | --- | --- |
+| `reserves` | Forest reserve outlines | `id`, `name`, `geom` (Polygon) |
+| `fire_events` | The past fire being replayed | `id`, `name`, `reserve_id`, `started_at` |
+| `fire_detections` | Satellite detections for an event | `id`, `event_id`, `detected_at`, `geom` (Point), `confidence`, `frp`, `satellite` |
+| `villages` | Village points near the reserve | `id`, `name`, `geom` (Point), `osm_id` |
+| `wind_hourly` | Wind during the event | `id`, `event_id`, `ts`, `speed_ms`, `direction_deg` |
+| `spread_forecasts` | Predicted forecast polygons | `id`, `event_id`, `hours_since_detection`, `scenario` (`slow` or `fast`), `geom` (Polygon) |
+| `village_alerts` | Arrival windows and simulated messages | `id`, `event_id`, `village_id`, `window_min_h`, `window_max_h`, `message`, `created_at` |
+| `validation_results` | Comparison with later detections | `id`, `event_id`, `hits`, `total`, `notes` |
 
-Column names for the fire data come from the FIRMS CSV (latitude, longitude, acq_date, acq_time,
-confidence, frp, satellite). Check the real CSV header before writing the loader.
+FIRMS CSV fields are `latitude`, `longitude`, `acq_date`, `acq_time`, `confidence`, `frp`, and `satellite`. The loader must inspect and validate the CSV header before inserting rows.
 
-Wind direction convention: degrees the wind blows FROM (as most weather services report).
-Fire spreads in the opposite direction (downwind). State this in the code comments.
+## API record shapes
+
+The API presents point geometries as `lat`/`lng` and polygons as GeoJSON `geometry`; these are response shapes, not database column names.
 
 ## Mock examples (GeoJSON-style)
 
@@ -55,4 +51,9 @@ Village alert:
   "message": "Fire detected 8 km upwind. Likely to reach you in 2 to 5 hours. Move livestock and clear around homes." }
 ```
 
+The replay response groups these records under `reserve`, `event`, `detections`, `villages`, `wind_hourly`, `spread_forecasts`, `village_alerts`, and `validation_results`. Every group is returned as an array except `reserve` and `event`.
+
+## Wind convention
+
+`direction_deg` is the direction the wind blows **from**, clockwise from north. Fire spreads downwind in the opposite direction. Keep this convention visible in code comments and the UI.
 All numbers above are placeholders to show the shape. They are not real data.

@@ -1,93 +1,48 @@
-# Fire Sentinel Lite: Project Brief
+# Fire Sentinel Lite
 
-This file is the shared context for the three team members AND for any AI assistant they use.
-If you are an AI assistant reading this: you are helping a university student who is still learning.
-Follow the "Rules for the AI assistant" section at the bottom.
+## Purpose
 
-## 1. What this is
+Fire Sentinel Lite is a university GIS demonstration for replaying one past fire near a Malawi forest reserve. It combines NASA FIRMS satellite detections, coarse hourly wind, villages mapped from OpenStreetMap, and a simple slow/fast spread estimate to show how village arrival windows could be communicated.
 
-A university GIS course assignment (UNIMA, Malawi).
+This is a historical replay prototype. It is not live monitoring and is not an official warning system.
 
-- Build a **database-driven web application** that solves a spatial problem.
-- Deliver a **10-minute video** (1 slide explaining the problem and the spatial analysis methods, then a demo)
-  and a **public GitHub repository**.
-- Team of three: the backend/data person, Atusaye, Gilbert.
-- Deadline: about 30 November 2026 (confirm the exact date). We are vibe coding (building with AI help).
+## Demo flow
 
-## 2. The problem
+1. Show a forest reserve outline and nearby villages.
+2. Play a past fire event and reveal satellite detections over time.
+3. Read the wind direction and display slow and fast forecast polygons downwind.
+4. Identify villages that intersect the fast forecast and show an estimated arrival window.
+5. Preview and save a simulated SMS alert. No SMS is sent.
+6. Compare forecast polygons with later satellite detections and report the measured hit count.
 
-Bushfires burn Malawi's forest reserves every dry season, and villages nearby get no early warning of a fire heading their way.
-Satellites detect fires, weather data gives wind, and a simple spread model can estimate where a fire is heading.
-Fire Sentinel Lite shows how an early warning for villages could work.
+## Technology
 
-## 3. What the app does (the demo story)
+- Web app: Next.js App Router, TypeScript, and Tailwind CSS in `web/`.
+- Map: Leaflet and react-leaflet, loaded only in the browser; Turf.js handles spatial checks and model geometry.
+- Database: Supabase Postgres with PostGIS.
+- Data tools: local Python scripts in `scripts/`; they are not deployed.
 
-Fire Sentinel Lite **replays one real past fire** near one forest reserve.
+## Data sources
 
-1. Map shows the reserve outline and the villages around it.
-2. User presses play. The first satellite detection appears with a label like "detected 6 hours ago".
-3. The app reads the wind for that time and draws **two ellipses**, a slow case and a fast case, stretched downwind and growing hour by hour.
-4. Villages inside the fast ellipse change colour. A side panel lists each with an **arrival window**, for example "likely reached in 2 to 5 hours".
-5. An **alert screen** shows the SMS that would be sent to the village focal person. It is **simulated** and saved in an alerts table.
-6. **Reality check:** the satellite's next pass is shown, and the app counts how many new detections fell inside the predicted ellipses (for example "7 of 9").
+- NASA FIRMS archive detections, using a user-provided `FIRMS_MAP_KEY`.
+- OpenStreetMap village and hamlet points from Overpass.
+- Open-Meteo historical hourly wind.
+- A reserve boundary from Protected Planet or OpenStreetMap. If no source is available, provide and label a traced boundary before claiming it is real.
 
-## 4. Honesty rules (these must also appear in the video)
+## Method summary
 
-- It is a replay of a past fire, not live monitoring, and not an official warning system.
-- Satellite detections are pixels of roughly 375 m, not exact fire lines. Satellites pass about every 12 hours.
-- The spread model is an estimate. We show a range (slow and fast), not one exact time.
-- Wind data is coarse. The SMS is simulated.
-- Do not invent data. If something is an assumption, label it in the code and in the UI.
+- Use point-in-polygon checks to find villages in a forecast and later detections in a predicted polygon.
+- Make a range of wind-aligned elliptical spread forecasts. The rate and shape factors are assumptions and must be shown in code and in the interface.
+- Estimate arrival windows from distances along the downwind direction.
+- Report validation as observed hits over observed later detections. Do not display an example score as a measured result.
 
-## 5. Tech stack
+## Honesty requirements
 
-- **Web app:** Next.js (App Router, TypeScript, Tailwind, `src/` folder) in `web/`.
-- **Map:** Leaflet with react-leaflet (load the map client-side only), plus turf.js for geometry such as ellipses and point-in-polygon.
-- **Database:** Supabase Postgres with the PostGIS extension.
-- **Data scripts:** Python in `scripts/` (requests, pandas, psycopg). They run locally and are not deployed.
-- **Data sources:**
-  - Satellite fires: NASA FIRMS area API (free MAP_KEY). Use the archive-type sources (for example VIIRS_SNPP_SP) with a date. Up to 10 days per request. Area is west,south,east,north.
-  - Villages: OpenStreetMap place=village and place=hamlet points inside our bounding box.
-  - Wind: Open-Meteo historical weather API, hourly wind speed and direction (to be confirmed with one test request).
-  - Reserve boundary: from Protected Planet / OpenStreetMap if available, otherwise traced by hand.
+- Satellite detections are approximate pixels of roughly 375 m, not fire perimeters. Satellite passes are roughly 12 hours apart.
+- Wind is coarse. The spread model is an estimate and must show a slow/fast range.
+- Alerts are simulated and stored for the demonstration; do not connect them to a live messaging gateway.
+- Use supplied or fetched data only. Mark assumptions and missing data clearly.
 
-## 6. Repository layout and ownership
+## Project ownership
 
-```
-fire-sentinel/
-  README.md  .gitignore
-  docs/      PROJECT_BRIEF.md, DATA_MODEL.md, TEAM_PROMPTS.md
-  db/        schema.sql, queries.sql             OWNER: backend/data person
-  scripts/   Python data scripts                 OWNER: backend/data person
-  web/
-    src/app/api/      backend routes             OWNER: backend/data person
-    src/components/   map, slider, panels, alert UI   OWNER: Atusaye
-    src/lib/spread.ts ellipse + arrival windows + validation   OWNER: Gilbert
-    src/types.ts      shared data shapes         OWNER: backend/data person (change only after telling the others)
-```
-
-Only edit files in your own area. If you need a change elsewhere, ask the owner.
-
-## 7. Spatial methods (these go on the slide)
-
-- Point-in-polygon (which reserve, which villages are inside the ellipse).
-- Elliptical fire spread model: the front is stretched downwind and compressed upwind. Speed depends on wind. We compute a slow and a fast case.
-- Distance along the wind direction converted to an arrival time window.
-- Validation: hit rate of later satellite detections inside the predicted ellipses.
-
-## 8. Rules for the AI assistant
-
-- The student is learning. Explain simply and step by step. Say which file you changed and why.
-- Stay inside the student's own folders (see section 6). Do not rewrite other people's files.
-- Never put secrets (API keys, database passwords) in code. Read them from environment variables. Never commit `.env` files.
-- Prefer simple solutions. Use TypeScript types from `web/src/types.ts`.
-- Leaflet needs the browser, so map components must be client components (loaded without server-side rendering).
-- Do not invent data or claim accuracy we have not measured. Flag assumptions.
-- Ask before making large design decisions.
-- Keep changes small so they are easy to commit.
-
-## 9. Git rules
-
-- Never work directly on `main`. Work on a branch named for your task, for example `feature/map-ui`.
-- Pull `main` before you start a new task. Commit small and often. Open a Pull Request when a piece works.
-- Only merge after a teammate has looked at the pull request.
+The front-end owner works in `web/`. Python data scripts and database setup belong to the backend/data owner. Changes to the shared model in `docs/DATA_MODEL.md` must be discussed with the team first.
