@@ -169,7 +169,8 @@ export default function ReplayMap({
             pathOptions={{ color: village.selected ? "#ffffff" : style.stroke, weight: 2, fillColor: style.fill, fillOpacity: 0.95 }}
             eventHandlers={{ click: () => onSelectVillage(village.id) }}
           >
-            <Tooltip direction="top" permanent={village.status !== "safe" || village.selected}>
+            {/* Names show on hover only: a permanent label sat on top of the starting fire. The selected village keeps its white ring. */}
+            <Tooltip direction="top" offset={[0, -6]}>
               {village.name ?? "Unnamed settlement"}
             </Tooltip>
           </CircleMarker>

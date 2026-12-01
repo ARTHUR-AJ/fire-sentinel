@@ -28,7 +28,16 @@ export interface SqlDetectionScore {
   area_km2: number;
 }
 
+/** Area of the saved forecast shape at one stored hour, with overlapping fires merged (ST_Union, ST_Area). */
+export interface SqlForecastArea {
+  hours: number;
+  scenario: "fast" | "slow";
+  area_km2: number;
+}
+
 export interface AnalysisResult {
+  /** Optional so an older server response still works. */
+  forecast_areas?: SqlForecastArea[];
   event_id: number;
   start_utc: string;
   ignition_ids: number[];

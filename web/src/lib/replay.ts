@@ -46,6 +46,14 @@ export const REPLAY_CONFIG = {
   villageRadiusKm: 15,
   /** Time step for arrival windows, in hours. */
   stepHours: 0.5,
+  /** The box we downloaded satellite data for: west, south, east, north. Used as the yardstick for chance. */
+  studyBox: [35.15, -15.55, 35.55, -15.15],
+  /**
+   * true  = every later satellite pass restarts the forecast from the fires it actually saw
+   *         (a rolling forecast: each pass is also the test of the one before it).
+   * false = one forecast from the first pass only, as in the first version.
+   */
+  reseedAtEachPass: true as boolean,
 } as const;
 
 export const SPREAD = {
@@ -119,6 +127,18 @@ export function ringAreaKm2(ring: Ring): number {
     twice += xs[i] * ys[i + 1] - xs[i + 1] * ys[i];
   }
   return Math.abs(twice) / 2;
+}
+
+/** Area of the box we searched for fires, in km². A forecast is judged against how much of this it covers. */
+export function studyAreaKm2(): number {
+  const [west, south, east, north] = REPLAY_CONFIG.studyBox;
+  return ringAreaKm2([
+    [west, south],
+    [east, south],
+    [east, north],
+    [west, north],
+    [west, south],
+  ]);
 }
 
 /** Ray casting point-in-polygon test for one ring. */
@@ -266,6 +286,78 @@ export function ellipsesAt(
   return result;
 }
 
+/* ---------------------------------------------------------------- rolling forecast */
+
+/** One forecast run: these fires, starting at this moment. A later satellite pass starts a new one. */
+export interface Segment {
+  startMs: number;
+  /** Hours after the replay start. Rounded to 0.01 h so it matches the hour stored for the pass. */
+  startHours: number;
+  seeds: FireDetection[];
+}
+
+const roundHours = (value: number) => Math.round(value * 100) / 100;
+const detectionTime = (detection: FireDetection) => new Date(detection.detected_at).getTime();
+
+/** Later satellite passes inside the replay window, each with its detections. */
+function laterPasses(detections: FireDetection[], startMs: number) {
+  const later = detections
+    .map((detection) => ({ detection, hours: (detectionTime(detection) - startMs) / 3_600_000 }))
+    .filter((item) => item.hours >= REPLAY_CONFIG.validationMinHours && item.hours <= REPLAY_CONFIG.horizonHours)
+    .sort((a, b) => a.hours - b.hours);
+  const groups: (typeof later)[] = [];
+  for (const item of later) {
+    const current = groups.at(-1);
+    if (current && item.hours - current[0].hours <= REPLAY_CONFIG.passWindowMinutes / 60) {
+      current.push(item);
+    } else {
+      groups.push([item]);
+    }
+  }
+  return groups.map((items) => ({
+    hours: roundHours(items.reduce((sum, item) => sum + item.hours, 0) / items.length),
+    items,
+  }));
+}
+
+/** The forecast runs: the first pass, then (if reseeding is on) one new run per later satellite pass. */
+export function buildSegments(detections: FireDetection[], ignitions: FireDetection[], startMs: number): Segment[] {
+  const segments: Segment[] = [{ startMs, startHours: 0, seeds: ignitions }];
+  if (!REPLAY_CONFIG.reseedAtEachPass) return segments;
+  for (const pass of laterPasses(detections, startMs)) {
+    segments.push({
+      startMs: startMs + pass.hours * 3_600_000,
+      startHours: pass.hours,
+      seeds: pass.items.map((item) => item.detection),
+    });
+  }
+  return segments;
+}
+
+/**
+ * The run in force at `hours`. At the exact hour of a pass the run BEFORE it is still in force,
+ * so a pass is always checked against a forecast made without seeing it.
+ */
+export function activeSegment(segments: Segment[], hours: number): Segment {
+  let active = segments[0];
+  for (const segment of segments) {
+    if (segment.startHours < hours - 1e-9) active = segment;
+  }
+  return active;
+}
+
+/** Forecast shapes at `hours` after the replay start, using the rolling runs. */
+export function ellipsesRolling(
+  segments: Segment[],
+  winds: HourlyWind[],
+  hours: number,
+  scenario: Scenario,
+  padM = 0,
+): SpreadEllipse[] {
+  const segment = activeSegment(segments, hours);
+  return ellipsesAt(segment.seeds, winds, segment.startMs, hours - segment.startHours, scenario, padM);
+}
+
 /* ---------------------------------------------------------------- picking the replay window */
 
 const timeOf = (detection: FireDetection) => new Date(detection.detected_at).getTime();
@@ -312,6 +404,7 @@ export function computeArrivals(
   ignitions: FireDetection[],
   winds: HourlyWind[],
   startMs: number,
+  segments: Segment[] = [{ startMs, startHours: 0, seeds: ignitions }],
 ): Map<number, ArrivalInfo> {
   const arrivals = new Map<number, ArrivalInfo>();
   if (ignitions.length === 0 || winds.length === 0) return arrivals;
@@ -321,7 +414,7 @@ export function computeArrivals(
     hoursList.push(h);
   }
   const ringsFor = (scenario: Scenario) =>
-    hoursList.map((h) => ellipsesAt(ignitions, winds, startMs, h, scenario).map((shape) => shape.ring));
+    hoursList.map((h) => ellipsesRolling(segments, winds, h, scenario).map((shape) => shape.ring));
   const fastRings = ringsFor("fast");
   const slowRings = ringsFor("slow");
 
@@ -374,6 +467,45 @@ export interface PassResult {
   detections: DetectionCheck[];
 }
 
+/**
+ * Control experiment: "does the wind shape help?"
+ * Each forecast ellipse is swapped for a plain circle of exactly the same area around the same fire,
+ * with no direction at all. If the wind-shaped forecast catches more later detections than its
+ * equal-area circle, the wind is adding something. If not, the wind made no difference.
+ * Runs in the browser, with the same one-pixel tolerance as the real check.
+ */
+export interface WindControl {
+  hitsFast: number;
+  hitsSlow: number;
+}
+
+export function evaluateWindControl(
+  passes: PassResult[],
+  ignitions: FireDetection[],
+  winds: HourlyWind[],
+  startMs: number,
+  segments: Segment[] = [{ startMs, startHours: 0, seeds: ignitions }],
+): WindControl[] {
+  return passes.map((pass) => {
+    const segment = activeSegment(segments, pass.hours);
+    const seeds = segment.seeds;
+    const count = (scenario: Scenario) => {
+      const radiiKm = seeds.map((ignition) => {
+        const shape = spreadEllipse([ignition.lng, ignition.lat], winds, segment.startMs, pass.hours - segment.startHours, scenario);
+        return shape ? Math.sqrt(ringAreaKm2(shape.ring) / Math.PI) : 0;
+      });
+      return pass.detections.filter((detection) =>
+        seeds.some(
+          (ignition, index) =>
+            distanceKm([detection.lng, detection.lat], [ignition.lng, ignition.lat]) <=
+            radiiKm[index] + REPLAY_CONFIG.pixelToleranceM / 1000,
+        ),
+      ).length;
+    };
+    return { hitsFast: count("fast"), hitsSlow: count("slow") };
+  });
+}
+
 export function evaluatePasses(
   detections: FireDetection[],
   ignitions: FireDetection[],
@@ -381,28 +513,16 @@ export function evaluatePasses(
   startMs: number,
 ): PassResult[] {
   if (ignitions.length === 0 || winds.length === 0) return [];
+  const segments = buildSegments(detections, ignitions, startMs);
 
-  const later = detections
-    .map((detection) => ({ detection, hours: (timeOf(detection) - startMs) / 3_600_000 }))
-    .filter((item) => item.hours >= REPLAY_CONFIG.validationMinHours && item.hours <= REPLAY_CONFIG.horizonHours)
-    .sort((a, b) => a.hours - b.hours);
-
-  const groups: (typeof later)[] = [];
-  for (const item of later) {
-    const current = groups.at(-1);
-    if (current && item.hours - current[0].hours <= REPLAY_CONFIG.passWindowMinutes / 60) {
-      current.push(item);
-    } else {
-      groups.push([item]);
-    }
-  }
-
-  return groups.map((group) => {
-    const hours = group.reduce((sum, item) => sum + item.hours, 0) / group.length;
-    const paddedFast = ellipsesAt(ignitions, winds, startMs, hours, "fast", REPLAY_CONFIG.pixelToleranceM).map((s) => s.ring);
-    const paddedSlow = ellipsesAt(ignitions, winds, startMs, hours, "slow", REPLAY_CONFIG.pixelToleranceM).map((s) => s.ring);
+  return laterPasses(detections, startMs).map((pass) => {
+    const hours = pass.hours;
+    const group = pass.items;
+    const seeds = activeSegment(segments, hours).seeds;
+    const paddedFast = ellipsesRolling(segments, winds, hours, "fast", REPLAY_CONFIG.pixelToleranceM).map((s) => s.ring);
+    const paddedSlow = ellipsesRolling(segments, winds, hours, "slow", REPLAY_CONFIG.pixelToleranceM).map((s) => s.ring);
     const area = (scenario: Scenario) =>
-      ellipsesAt(ignitions, winds, startMs, hours, scenario).reduce((sum, shape) => sum + ringAreaKm2(shape.ring), 0);
+      ellipsesRolling(segments, winds, hours, scenario).reduce((sum, shape) => sum + ringAreaKm2(shape.ring), 0);
 
     const checks: DetectionCheck[] = group.map(({ detection, hours: h }) => {
       const here: LngLat = [detection.lng, detection.lat];
@@ -414,7 +534,7 @@ export function evaluatePasses(
         hours: h,
         hitFast: insideAny(here, paddedFast),
         hitSlow: insideAny(here, paddedSlow),
-        nearestIgnitionKm: Math.min(...ignitions.map((ignition) => distanceKm(here, [ignition.lng, ignition.lat]))),
+        nearestIgnitionKm: Math.min(...seeds.map((seed) => distanceKm(here, [seed.lng, seed.lat]))),
       };
     });
     return {

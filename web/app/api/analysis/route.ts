@@ -1,7 +1,8 @@
 import { db } from "../../../src/lib/db";
 import {
   REPLAY_CONFIG,
-  ellipsesAt,
+  buildSegments,
+  ellipsesRolling,
   evaluatePasses,
   pickIgnitionPass,
   replayStartMs,
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "This event has no detections to analyse." }, { status: 422 });
     }
     const startMs = replayStartMs(ignitions);
+    const segments = buildSegments(detections, ignitions, startMs);
     const browserPasses = evaluatePasses(detections, ignitions, winds, startMs);
 
     // Hours to store: every half hour, plus the exact time of each later satellite pass.
@@ -76,7 +78,7 @@ export async function POST(request: Request) {
     const forecastRows: { hours: number; scenario: Scenario; polys: string[] }[] = [];
     for (const h of [...hours].sort((a, b) => a - b)) {
       for (const scenario of ["fast", "slow"] as const) {
-        const shapes = ellipsesAt(ignitions, winds, startMs, h, scenario);
+        const shapes = ellipsesRolling(segments, winds, h, scenario);
         if (shapes.length === 0) continue;
         forecastRows.push({
           hours: h,
@@ -139,6 +141,15 @@ export async function POST(request: Request) {
       [eventId, JSON.stringify(toScore), REPLAY_CONFIG.pixelToleranceM],
     );
 
+    // Area of every saved forecast shape (overlapping fires are already merged by ST_Union).
+    const areaRows = await client.query<{ hours: number; scenario: "fast" | "slow"; area_km2: number }>(
+      `select hours_since_detection::float8 as hours, scenario,
+              (st_area(geom::geography) / 1000000.0)::float8 as area_km2
+         from spread_forecasts where event_id = $1
+        order by hours_since_detection asc`,
+      [eventId],
+    );
+
     // Save one row per pass and scenario.
     await client.query("delete from validation_results where event_id = $1", [eventId]);
     const groups = new Map<string, { pass_hours: number; scenario: string; hits: number; total: number; area: number }>();
@@ -174,6 +185,7 @@ export async function POST(request: Request) {
       forecasts_stored: forecastRows.length,
       arrivals: arrivalRows.rows,
       detection_scores: scoreRows.rows,
+      forecast_areas: areaRows.rows,
       methods: ["ST_DWithin", "ST_Distance", "ST_Covers", "ST_Area", "ST_Union"],
     };
     return Response.json(result);

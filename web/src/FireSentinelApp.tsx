@@ -4,18 +4,22 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   REPLAY_CONFIG,
+  buildSegments,
   computeArrivals,
-  ellipsesAt,
+  ellipsesRolling,
   evaluatePasses,
+  evaluateWindControl,
   insideAny,
   pickIgnitionPass,
   replayStartMs,
   ringAreaKm2,
+  studyAreaKm2,
   toCompass,
   villagesNear,
   windAt,
   type ArrivalInfo,
   type PassResult,
+  type WindControl,
 } from "./lib/replay";
 import type { MapDetection, MapVillage, VillageStatus } from "./components/ReplayMap";
 import { applySqlScores, arrivalsFromSql, type AnalysisResult } from "./lib/analysis";
@@ -96,6 +100,11 @@ export default function FireSentinelApp() {
   const [analysisStatus, setAnalysisStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
+  // Panels slide away when the mouse leaves them, unless locked. Locked is the safe default for presenting.
+  const [pinned, setPinned] = useState({ left: true, right: true, dock: true });
+  const togglePin = (key: "left" | "right" | "dock") => setPinned((current) => ({ ...current, [key]: !current[key] }));
+  // Detections from later satellite passes stay off the map until the person asks for them (by pass number).
+  const [shownPasses, setShownPasses] = useState<Record<number, boolean>>({});
 
   /* ------------------------------------------------------------ loading */
   useEffect(() => {
@@ -169,14 +178,16 @@ export default function FireSentinelApp() {
   const winds = useMemo(() => data?.wind_hourly ?? EMPTY_WINDS, [data]);
   const ignitions = useMemo(() => (data ? pickIgnitionPass(data.detections) : []), [data]);
   const startMs = useMemo(() => replayStartMs(ignitions), [ignitions]);
+  // One forecast run per satellite pass: each pass restarts the forecast from the fires it saw.
+  const segments = useMemo(() => buildSegments(data?.detections ?? [], ignitions, startMs), [data, ignitions, startMs]);
   const nowMs = startMs + t * 3_600_000;
 
   const nearVillages = useMemo(() => (data ? villagesNear(data.villages, ignitions) : []), [data, ignitions]);
   // The browser works the numbers out first, so the page works even if the database step fails.
   // When PostGIS has scored the saved forecasts, its numbers replace these.
   const browserArrivals = useMemo(
-    () => computeArrivals(nearVillages, ignitions, winds, startMs),
-    [nearVillages, ignitions, winds, startMs],
+    () => computeArrivals(nearVillages, ignitions, winds, startMs, segments),
+    [nearVillages, ignitions, winds, startMs, segments],
   );
   const browserPasses = useMemo(
     () => evaluatePasses(data?.detections ?? [], ignitions, winds, startMs),
@@ -191,11 +202,23 @@ export default function FireSentinelApp() {
     [analysis, browserPasses],
   );
 
-  const fastShapes = useMemo(() => ellipsesAt(ignitions, winds, startMs, t, "fast"), [ignitions, winds, startMs, t]);
-  const slowShapes = useMemo(() => ellipsesAt(ignitions, winds, startMs, t, "slow"), [ignitions, winds, startMs, t]);
+  const controls = useMemo(
+    () => evaluateWindControl(passes, ignitions, winds, startMs, segments),
+    [passes, ignitions, winds, startMs, segments],
+  );
+
+  const fastShapes = useMemo(() => ellipsesRolling(segments, winds, t, "fast"), [segments, winds, t]);
+  const slowShapes = useMemo(() => ellipsesRolling(segments, winds, t, "slow"), [segments, winds, t]);
   const fastRings = useMemo(() => fastShapes.map((shape) => shape.ring), [fastShapes]);
   const slowRings = useMemo(() => slowShapes.map((shape) => shape.ring), [slowShapes]);
-  const fastAreaKm2 = fastRings.reduce((sum, ring) => sum + ringAreaKm2(ring), 0);
+  // Adding up the rings counts overlaps twice. When the database has measured the merged shapes, use those.
+  const ringSumKm2 = fastRings.reduce((sum, ring) => sum + ringAreaKm2(ring), 0);
+  const fastAreaKm2 = useMemo(() => {
+    const rows = analysis?.forecast_areas?.filter((row) => row.scenario === "fast") ?? [];
+    if (rows.length === 0 || t === 0) return ringSumKm2;
+    const nearest = rows.reduce((best, row) => (Math.abs(row.hours - t) < Math.abs(best.hours - t) ? row : best));
+    return nearest.area_km2;
+  }, [analysis, t, ringSumKm2]);
 
   const queue: QueueItem[] = useMemo(() => {
     const items: QueueItem[] = [];
@@ -231,7 +254,8 @@ export default function FireSentinelApp() {
       kind: "ignition",
       label: `Starting fire, seen by satellite at ${clock(new Date(d.detected_at).getTime())}`,
     }));
-    for (const pass of passes) {
+    for (const [passIndex, pass] of passes.entries()) {
+      if (!shownPasses[passIndex]) continue;
       for (const check of pass.detections) {
         if (new Date(check.detectedAt).getTime() > nowMs) continue;
         items.push({
@@ -244,7 +268,7 @@ export default function FireSentinelApp() {
       }
     }
     return items;
-  }, [ignitions, passes, nowMs]);
+  }, [ignitions, passes, nowMs, shownPasses]);
 
   const bounds = useMemo((): [[number, number], [number, number]] | null => {
     const points = [
@@ -267,10 +291,13 @@ export default function FireSentinelApp() {
   const wind = windAt(winds, nowMs);
   const windToward = wind ? (wind.direction_deg + 180) % 360 : null;
   const selected = queue.find((item) => item.village.id === chosenId);
-  const savedAlert = selected ? data?.village_alerts.find((a) => a.village_id === selected.village.id) : undefined;
-  const smsMessage = selected
-    ? (savedAlert?.message ?? exampleSms(selected.village.name ?? "your area", selected.info))
-    : null;
+  // The message is always built from the current analysis, never from old rows in the database.
+  // A saved alert only counts as "already saved" if it says exactly the same thing.
+  const smsMessage = selected ? exampleSms(selected.village.name ?? "your area", selected.info) : null;
+  const savedAlert =
+    selected && smsMessage
+      ? data?.village_alerts.find((a) => a.village_id === selected.village.id && a.message === smsMessage)
+      : undefined;
 
   /* ------------------------------------------------------------ story mode (auto-plays the demo) */
   const storySteps: StoryStep[] = useMemo(() => {
@@ -304,7 +331,7 @@ export default function FireSentinelApp() {
       steps.push({
         t: quarter(pass.hours),
         hold: 9000,
-        text: `The next satellite pass: ${pass.hitsFast} of ${pass.total} new detections fall inside the fast forecast, which covers ${pass.fastAreaKm2.toFixed(0)} km². We show the score as it is.`,
+        text: `The next satellite pass: the fast forecast catches ${pass.hitsFast} of ${pass.total} new detections, but it covers ${pass.fastAreaKm2.toFixed(0)} km², ${((pass.fastAreaKm2 / studyAreaKm2()) * 100).toFixed(0)}% of the area we searched. The slow forecast catches ${pass.hitsSlow} in only ${((pass.slowAreaKm2 / studyAreaKm2()) * 100).toFixed(0)}%.`,
       });
     }
     return steps.sort((a, b) => a.t - b.t);
@@ -419,7 +446,7 @@ export default function FireSentinelApp() {
   }));
 
   return (
-    <div className="fs">
+    <div className={`fs${pinned.dock ? "" : " fs-dock-free"}`}>
       <div className="fs-map">
         <ReplayMap
           reserve={showReserve ? data.reserve : null}
@@ -438,7 +465,8 @@ export default function FireSentinelApp() {
       </p>
 
       {/* ---------------- left: the villages ---------------- */}
-      <aside className="fs-left fs-panel">
+      <aside className={`fs-left fs-panel fs-auto${pinned.left ? " is-pinned" : ""}`}>
+        <PinButton pinned={pinned.left} label="left" onToggle={() => togglePin("left")} />
         <div className="fs-brand">
           <h1>Fire Sentinel Lite</h1>
           <p>{eventName}</p>
@@ -545,7 +573,8 @@ export default function FireSentinelApp() {
       </aside>
 
       {/* ---------------- right: reality check and SMS ---------------- */}
-      <div className="fs-right">
+      <div className={`fs-right fs-auto${pinned.right ? " is-pinned" : ""}`}>
+        <PinButton pinned={pinned.right} label="right" onToggle={() => togglePin("right")} />
         <section className="fs-card fs-panel">
           <h2>Forecast against the next satellite pass</h2>
           <p className="fs-source">
@@ -555,20 +584,38 @@ export default function FireSentinelApp() {
                 ? "Scoring in the database…"
                 : "Scored in the browser. The database scoring is not available."}
           </p>
+          {REPLAY_CONFIG.reseedAtEachPass && passes.length > 0 && (
+            <p className="fs-muted">
+              Rolling forecast: at each satellite pass the forecast restarts from the fires that pass saw, and the next pass is its test.
+            </p>
+          )}
           {passes.length === 0 ? (
             <p className="fs-muted">
               No satellite pass between +{REPLAY_CONFIG.validationMinHours} h and +{HORIZON} h, so this forecast cannot be checked.
             </p>
           ) : (
-            passes.map((pass) => <PassBlock key={pass.detectedAt} pass={pass} revealed={t >= pass.hours} onReveal={() => jumpTo(quarter(pass.hours))} />)
+            passes.map((pass, index) => (
+              <PassBlock
+                key={pass.detectedAt}
+                pass={pass}
+                control={controls[index]}
+                revealed={t >= pass.hours}
+                onReveal={() => {
+                  jumpTo(quarter(pass.hours));
+                  setShownPasses((current) => ({ ...current, [index]: true }));
+                }}
+                showOnMap={Boolean(shownPasses[index])}
+                onToggleMap={() => setShownPasses((current) => ({ ...current, [index]: !current[index] }))}
+              />
+            ))
           )}
           <p className="fs-muted" style={{ marginTop: 12 }}>
-            A detection within {REPLAY_CONFIG.pixelToleranceM} m of the forecast edge counts as inside, which is one satellite pixel. A detection far from every starting fire may be a new fire, and this model cannot predict those.
+            A detection within {REPLAY_CONFIG.pixelToleranceM} m (one satellite pixel) of the forecast counts as inside. New fires far from every starting fire cannot be predicted.
           </p>
           <div className="fs-legend" aria-label="Map key">
             <span><i style={{ background: "#ff7a2f" }} />Starting fire</span>
-            <span><i style={{ background: "#5fd38d" }} />Later, inside</span>
-            <span><i style={{ background: "#e879f9" }} />Later, outside</span>
+            <span><i style={{ background: "#5fd38d" }} />In forecast</span>
+            <span><i style={{ background: "#e879f9" }} />Not in forecast</span>
             <span><i style={{ background: "#ff5a4d" }} />Warning</span>
             <span><i style={{ background: "#fcc34a" }} />Watch</span>
             <span><i style={{ background: "transparent", border: "2px dashed #7fd8ee" }} />Slow case</span>
@@ -614,7 +661,8 @@ export default function FireSentinelApp() {
       )}
 
       {/* ---------------- bottom: the timeline ---------------- */}
-      <footer className="fs-dock fs-panel">
+      <footer className={`fs-dock fs-panel fs-auto${pinned.dock ? " is-pinned" : ""}`}>
+        <PinButton pinned={pinned.dock} label="bottom" onToggle={() => togglePin("dock")} />
         <div className="fs-dock-left">
           <button
             type="button"
@@ -695,8 +743,50 @@ export default function FireSentinelApp() {
   );
 }
 
-function PassBlock({ pass, revealed, onReveal }: { pass: PassResult; revealed: boolean; onReveal: () => void }) {
+/** One honest sentence per scenario: wind-shaped forecast against its equal-area circle. */
+function compareWithCircle(name: string, wind: number, circle: number): string {
+  if (wind > circle) return `${name}: wind shape ${wind}, circle ${circle}. The wind shape caught more.`;
+  if (wind === circle) return `${name}: both caught ${wind}. No difference.`;
+  return `${name}: wind shape ${wind}, circle ${circle}. The circle caught more.`;
+}
+
+function PinButton({ pinned, label, onToggle }: { pinned: boolean; label: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="fs-pin"
+      aria-pressed={pinned}
+      aria-label={pinned ? `Unlock the ${label} panel so it hides when the mouse leaves` : `Lock the ${label} panel open`}
+      title={pinned ? "Locked open. Click to let it hide." : "Hides when the mouse leaves. Click to lock it open."}
+      onClick={onToggle}
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="5" y="11" width="14" height="9" rx="2" />
+        {pinned ? <path d="M8 11V8a4 4 0 0 1 8 0v3" /> : <path d="M8 11V8a4 4 0 0 1 7.5-2" />}
+      </svg>
+    </button>
+  );
+}
+
+function PassBlock({
+  pass,
+  control,
+  revealed,
+  onReveal,
+  showOnMap,
+  onToggleMap,
+}: {
+  pass: PassResult;
+  control: WindControl | undefined;
+  revealed: boolean;
+  onReveal: () => void;
+  showOnMap: boolean;
+  onToggleMap: () => void;
+}) {
   const when = `${clock(new Date(pass.detectedAt).getTime())}, +${pass.hours.toFixed(1)} h`;
+  const box = studyAreaKm2();
+  const fastShare = ((pass.fastAreaKm2 / box) * 100).toFixed(0);
+  const slowShare = ((pass.slowAreaKm2 / box) * 100).toFixed(0);
   if (!revealed) {
     return (
       <div className="fs-pass">
@@ -716,9 +806,20 @@ function PassBlock({ pass, revealed, onReveal }: { pass: PassResult; revealed: b
         <small> of {pass.total}</small>
       </p>
       <p>new detections landed inside the fast forecast. Inside the slow forecast: {pass.hitsSlow} of {pass.total}.</p>
+      <button type="button" className="fs-link" aria-pressed={showOnMap} onClick={onToggleMap}>
+        {showOnMap ? "Hide these detections on the map" : "Show these detections on the map"}
+      </button>
       <p className="fs-muted" style={{ marginTop: 8 }}>
-        The fast forecast covered {pass.fastAreaKm2.toFixed(0)} km² and the slow one {pass.slowAreaKm2.toFixed(0)} km². A wider forecast catches more by chance, so read the score together with the area.
+        Fast forecast: {pass.fastAreaKm2.toFixed(0)} km², {fastShare}% of the {box.toFixed(0)} km² we searched. Slow forecast:{" "}
+        {pass.slowAreaKm2.toFixed(0)} km², {slowShare}%. Placed at random, they would catch about {(pass.total * (pass.fastAreaKm2 / box)).toFixed(1)} and{" "}
+        {(pass.total * (pass.slowAreaKm2 / box)).toFixed(1)} of {pass.total}. A wide forecast catches a lot by chance, so judge the score against that.
       </p>
+      {control && (
+        <p className="fs-muted" style={{ marginTop: 8 }}>
+          Wind test, against plain circles of the same areas with no wind.{" "}
+          {compareWithCircle("Fast", pass.hitsFast, control.hitsFast)} {compareWithCircle("Slow", pass.hitsSlow, control.hitsSlow)}
+        </p>
+      )}
     </div>
   );
 }
