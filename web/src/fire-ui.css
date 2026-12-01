@@ -400,8 +400,9 @@
 }
 .fs-legend {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 12px;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 6px 10px;
   margin-top: 10px;
   font-size: 12px;
   color: var(--muted);
@@ -795,3 +796,93 @@
     margin: 0 10px 10px 0;
   }
 }
+
+
+/* ---------- panels that slide away (lock keeps them open) ---------- */
+.fs-pin {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(22, 18, 29, 0.85);
+  color: var(--muted);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.fs-pin:hover { color: var(--ink); }
+.fs-pin[aria-pressed="true"] { color: var(--heat); }
+.fs-pin:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+.fs-dock > .fs-pin { top: -15px; right: 24px; }
+.fs-brand h1 { padding-right: 36px; }
+.fs-right > .fs-card:first-of-type h2 { padding-right: 34px; }
+
+.fs-auto {
+  transition: transform 0.32s cubic-bezier(0.22, 0.9, 0.3, 1) 0.5s;
+}
+.fs-auto:hover,
+.fs-auto:focus-within,
+.fs-auto.is-pinned {
+  transition-delay: 0s;
+}
+.fs-left.fs-auto:not(.is-pinned):not(:hover):not(:focus-within) {
+  transform: translateX(calc(-100% + 34px));
+}
+.fs-right.fs-auto:not(.is-pinned):not(:hover):not(:focus-within) {
+  transform: translateX(calc(100% - 34px));
+}
+.fs-dock.fs-auto:not(.is-pinned):not(:hover):not(:focus-within) {
+  transform: translateY(calc(100% - 6px));
+}
+@media (max-width: 900px) {
+  .fs-auto,
+  .fs-left.fs-auto:not(.is-pinned):not(:hover):not(:focus-within),
+  .fs-right.fs-auto:not(.is-pinned):not(:hover):not(:focus-within),
+  .fs-dock.fs-auto:not(.is-pinned):not(:hover):not(:focus-within) {
+    transform: none;
+    transition: none;
+  }
+  .fs-pin { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-auto { transition: none; }
+}
+
+/* When the bottom panel is allowed to hide, the map controls drop to the corner instead of floating mid-map. */
+.fs.fs-dock-free .leaflet-bottom {
+  bottom: 28px;
+  transition: bottom 0.3s ease 0.5s;
+}
+@media (max-width: 900px) {
+  .fs.fs-dock-free .leaflet-bottom { bottom: 0; }
+}
+
+/* A hidden panel shows no text, only an empty edge tab with its lock. */
+.fs-left.fs-auto > *:not(.fs-pin),
+.fs-right.fs-auto .fs-card > *,
+.fs-dock.fs-auto > *:not(.fs-pin) {
+  transition: opacity 0.2s ease 0.5s;
+}
+.fs-left.fs-auto:not(.is-pinned):not(:hover):not(:focus-within) > *:not(.fs-pin),
+.fs-right.fs-auto:not(.is-pinned):not(:hover):not(:focus-within) .fs-card > *,
+.fs-dock.fs-auto:not(.is-pinned):not(:hover):not(:focus-within) > *:not(.fs-pin) {
+  opacity: 0;
+}
+.fs-left.fs-auto:hover > *:not(.fs-pin),
+.fs-left.fs-auto:focus-within > *:not(.fs-pin),
+.fs-right.fs-auto:hover .fs-card > *,
+.fs-right.fs-auto:focus-within .fs-card > *,
+.fs-dock.fs-auto:hover > *:not(.fs-pin),
+.fs-dock.fs-auto:focus-within > *:not(.fs-pin) {
+  transition-delay: 0s;
+}
+/* The right panel slides out to the right, so its lock sits on the edge that stays on screen (the left one). */
+.fs-right > .fs-pin { right: auto; left: 4px; }
+.fs-right > .fs-card:first-of-type h2 { padding-right: 0; padding-left: 30px; }
+.fs-left > .fs-pin { right: 4px; }
